@@ -7,7 +7,7 @@ from odoo import Command, tools
 from odoo.tests import Form, tagged
 
 from odoo.addons.base.models.ir_mail_server import extract_rfc2822_addresses
-from odoo.addons.mail.tests.common import MailCase
+from odoo.addons.mail.tests.common import MailCase, mail_new_test_user
 from odoo.addons.mail.tests.test_mail_composer import TestMailComposerForm
 from odoo.addons.mail.wizard.mail_compose_message import (
     MailComposeMessage as MailComposer_upstream,
@@ -125,6 +125,45 @@ class TestMailCcBcc(TestMailComposerForm, MailComposerCcBccMixin):
         self.assertEqual(mail.email_cc, expecting)
         expecting = '"partner_bcc" <partner_bcc@example.com>'
         self.assertEqual(mail.email_bcc, expecting)
+
+    def test_internal_recipients_keep_access_button(self):
+        """Internal users only: Odoo's user layout, with its access button."""
+        users = self.env["res.users"]
+        for login in ("cc_internal_1", "cc_internal_2"):
+            users |= mail_new_test_user(
+                self.env,
+                login=login,
+                groups="base.group_user",
+                notification_type="email",
+                email=f"{login}@example.com",
+            )
+        form = self.open_mail_composer_form()
+        composer = form.save()
+        composer.partner_ids = users.partner_id
+        composer.partner_cc_ids = users[1].partner_id
+        with self.mock_mail_gateway():
+            composer._action_send_mail()
+        mail = self.test_record.message_ids[0].mail_ids
+        self.assertEqual(len(mail), 1)
+        self.assertIn("/mail/view", mail.body_html)
+
+    def test_customer_recipient_gets_customer_layout(self):
+        """With a customer among the recipients there is a single customer email."""
+        user = mail_new_test_user(
+            self.env,
+            login="cc_internal_3",
+            groups="base.group_user",
+            notification_type="email",
+            email="cc_internal_3@example.com",
+        )
+        form = self.open_mail_composer_form()
+        composer = form.save()
+        composer.partner_ids = self.partner | user.partner_id
+        with self.mock_mail_gateway():
+            composer._action_send_mail()
+        mail = self.test_record.message_ids[0].mail_ids
+        self.assertEqual(len(mail), 1)
+        self.assertNotIn("/mail/view", mail.body_html)
 
     def test_email_cc_bcc_one_email_per_recipient(self):
         """Every recipient gets exactly one email, and no Bcc address leaks.

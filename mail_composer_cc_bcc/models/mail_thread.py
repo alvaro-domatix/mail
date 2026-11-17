@@ -73,7 +73,10 @@ class MailThread(models.AbstractModel):
         if not is_from_composer or skip_adding_cc_bcc:
             return rdata
         for pdata in rdata:
-            pdata["type"] = "customer"
+            # Internal users keep their type so that, when they are the only
+            # recipients, Odoo renders its user layout with the access button.
+            if pdata.get("type") != "user":
+                pdata["type"] = "customer"
         partners_cc_bcc = context.get("partner_cc_ids", ResPartner)
         partners_cc_bcc += context.get("partner_bcc_ids", ResPartner)
         msg_sudo = message.sudo()
@@ -119,6 +122,9 @@ class MailThread(models.AbstractModel):
         is_from_composer = self.env.context.get("is_from_composer", False)
         skip_adding_cc_bcc = self.env.context.get("skip_adding_cc_bcc", False)
         if not is_from_composer or skip_adding_cc_bcc:
+            return res
+        if all(group["notification_group_name"] == "user" for group in res):
+            # Only internal users: keep Odoo's user group, with the access button
             return res
         ids = []
         customer_data = None
