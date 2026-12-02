@@ -232,6 +232,28 @@ class TestMailCcBccRecipients(MailCase):
 
         self._assert_mails(message, partners_to, partners_cc, partners_bcc)
 
+    def test_recipients_with_uppercase_emails(self):
+        """An address with uppercase letters still gets its email"""
+        Partner = self.env["res.partner"]
+        partners_to = self.us1 + Partner.create(
+            {"name": "Upper To", "email": "Upper.To@Example.com"}
+        )
+        partners_cc = Partner.create(
+            {"name": "Upper Cc", "email": "Upper.Cc@Example.com"}
+        )
+        partners_bcc = Partner.create(
+            {"name": "Upper Bcc", "email": "Upper.Bcc@Example.com"}
+        )
+        self._send("uppercase", partners_to, partners_cc, partners_bcc)
+
+        self.assertEqual(
+            sorted(self._envelope_recipients()),
+            sorted(
+                email_normalize(p.email)
+                for p in partners_to + partners_cc + partners_bcc
+            ),
+        )
+
     def test_followers_are_to_recipients(self):
         """Followers get the email, though they never reach partner_ids"""
         partners_to = self.us1 + self.fr

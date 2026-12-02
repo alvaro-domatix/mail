@@ -10,7 +10,16 @@ from odoo.addons.base.models.ir_mail_server import extract_rfc2822_addresses
 
 
 def format_emails(partners):
-    return [tools.formataddr((p.name or "", p.email)) for p in partners if p.email]
+    # Same addresses as core (MailMail._prepare_outgoing_list): normalized, as
+    # IrMailServer._prepare_smtp_to_list only keeps the To / Cc addresses found
+    # verbatim in 'send_validated_to', which holds normalized emails. With the
+    # raw 'Name@Example.com' a recipient would get no email at all.
+    return [
+        tools.formataddr((p.name or "", email))
+        for p in partners
+        for email in tools.mail.email_normalize_all(p.email) or [p.email]
+        if email
+    ]
 
 
 def format_emails_raw(partners):
@@ -99,7 +108,12 @@ class MailMail(models.Model):
         email_to = format_emails(partner_to)
         email_to_raw = format_emails_raw(partner_to)
         email_cc = format_emails_str(self.recipient_cc_ids)
-        email_bcc = [r.email for r in self.recipient_bcc_ids if r.email]
+        email_bcc = [
+            email
+            for r in self.recipient_bcc_ids
+            for email in tools.mail.email_normalize_all(r.email) or [r.email]
+            if email
+        ]
         listed = {
             tools.mail.email_normalize(partner.email)
             for partner in partner_to + self.recipient_cc_ids
